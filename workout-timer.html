@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111313">
+<meta name="apple-mobile-web-app-title" content="Rep Clock">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Rep Clock · Workout Timer</title>
+<style>
+:root{color-scheme:dark;--bg:#111313;--panel:#191d1c;--line:#343b37;--text:#f2f5ee;--muted:#b1bcb5;--accent:#c8fb79;--ink:#182508;font-family:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#272e20,transparent 60%),var(--bg);color:var(--text)}
+main{max-width:1040px;margin:auto;padding:clamp(18px,5vw,54px);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:22px}h1{font-size:clamp(2.15rem,6vw,4.15rem);line-height:.94;letter-spacing:-.07em;margin:.25rem 0 0}h2{font-size:1.02rem;margin:0}
+.kicker,.badge{font-size:.72rem;text-transform:uppercase;letter-spacing:.15em;font-weight:800;color:var(--accent)}
+.badge{border:1px solid var(--line);border-radius:20px;padding:8px 12px;white-space:nowrap}.layout{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:clamp(16px,3vw,28px);min-width:0}
+.clock{text-align:center;display:grid;align-content:center;gap:13px;--phase:var(--accent);min-height:420px}.clock[data-phase=rest]{--phase:#80dbff}.clock[data-phase=ready],.clock[data-phase=warmup],.clock[data-phase=cooldown]{--phase:#ffc878}
+.phase{font-size:1.1rem;font-weight:850;color:var(--phase);letter-spacing:.13em;text-transform:uppercase;margin:0}
+.time{font-size:clamp(4.5rem,14vw,8rem);font-weight:850;line-height:1;letter-spacing:-.09em;font-variant-numeric:tabular-nums;margin:0;padding-right:.09em}
+.meta,.hint{color:var(--muted);margin:0;font-size:.88rem}.meta{min-height:1.3em}
+progress{width:100%;height:9px;appearance:none;border:0;background:#313933;border-radius:10px;overflow:hidden;color:var(--phase)}
+progress::-webkit-progress-bar{background:#313933}progress::-webkit-progress-value{background:var(--phase)}progress::-moz-progress-bar{background:var(--phase)}
+button,input{font:inherit}button{min-height:46px;cursor:pointer;background:#212724;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:750}button:enabled:hover{border-color:var(--accent)}button:disabled{opacity:.47;cursor:not-allowed}button.primary{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+:focus-visible{outline:2px solid #80dbff;outline-offset:3px}.actions,.presets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}.actions{margin-top:8px}.presets{margin:12px 0 17px;grid-template-columns:repeat(4,1fr)}
+.presets button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fields label{font-size:.8rem;color:var(--muted);font-weight:700;display:grid;gap:5px}
+.fields input{width:100%;min-width:0;min-height:44px;background:#121614;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:7px 10px}fieldset{border:0;margin:0;padding:0;min-width:0}
+.toggles{display:flex;flex-wrap:wrap;gap:10px 18px;padding-top:15px;margin-top:16px;border-top:1px solid var(--line);font-size:.83rem;color:var(--muted)}
+.toggles label{display:flex;align-items:center;min-height:32px;gap:5px}input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px}.hint{margin-top:13px;line-height:1.4}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:730px){.layout{grid-template-columns:1fr}.clock{min-height:310px}}@media(max-width:420px){.presets{grid-template-columns:1fr 1fr}}@media(max-width:370px){.badge{display:none}.actions button,.presets button{padding-inline:5px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="kicker">Training tools / 01</div><h1>Rep Clock</h1></div><span class="badge">Interval timer</span></header>
+<div class="layout">
+<section class="panel clock" id="clock" aria-label="Workout countdown">
+<p class="phase" id="phase">Ready to start</p>
+<div class="time" id="time" role="timer" aria-live="off">00:00</div>
+<p class="meta" id="detail"></p>
+<progress id="progress" max="1" value="0" aria-label="Workout progress"></progress>
+<div class="actions">
+<button class="primary" id="primary" type="button">Start</button>
+<button id="skip" type="button" disabled>Skip phase</button>
+<button id="reset" type="button" disabled>Reset</button>
+</div>
+</section>
+<section class="panel" aria-labelledby="setup">
+<h2 id="setup">Workout setup</h2>
+<form id="form">
+<fieldset id="setup-fields">
+<legend class="sr">Interval settings</legend>
+<div class="presets" aria-label="Workout presets">
+<button type="button" data-preset="hiit">HIIT</button>
+<button type="button" data-preset="tabata">Tabata</button>
+<button type="button" data-preset="lift">Lift rest</button>
+<button type="button" data-preset="bike">Bike</button>
+</div>
+<div class="fields">
+<label>Get ready (sec)<input name="ready" type="number" min="0" max="120" required></label>
+<label>Warm-up (sec)<input name="warmup" type="number" min="0" max="3600" required></label>
+<label>Work (sec)<input name="work" type="number" min="0" max="3600" required></label>
+<label>Rest (sec)<input name="rest" type="number" min="0" max="3600" required></label>
+<label>Rounds<input name="rounds" type="number" min="1" max="99" required></label>
+<label>Cool-down (sec)<input name="cooldown" type="number" min="0" max="3600" required></label>
+</div>
+</fieldset>
+</form>
+<div class="toggles">
+<label><input type="checkbox" id="sound" checked> Sound cues</label>
+<label><input type="checkbox" id="awake" checked> Keep screen on</label>
+<label><input type="checkbox" id="lockscreen" checked> Lock screen controls</label>
+</div>
+<p class="hint">Set a phase to 0 to skip it. Lock screen controls show the phase and time left in your phone's Now Playing panel. Keep this page open for reliable cues. Settings save in this browser when storage is available.</p>
+</section>
+</div>
+<p id="announce" class="sr" role="status"></p>
+</main>
+
+<script id="timer-engine">
+'use strict';
+const presets = {
+  hiit: {ready:5,warmup:0,work:40,rest:20,rounds:8,cooldown:0},
+  tabata: {ready:5,warmup:0,work:20,rest:10,rounds:8,cooldown:0},
+  lift: {ready:0,warmup:0,work:0,rest:90,rounds:1,cooldown:0},
+  bike: {ready:5,warmup:120,work:30,rest:60,rounds:8,cooldown:120}
+};
+const limits = {ready:[0,120],warmup:[0,3600],work:[0,3600],rest:[0,3600],rounds:[1,99],cooldown:[0,3600]};
+function valid(config) {
+  return !!config && Object.entries(limits).every(([key,[min,max]]) =>
+    Number.isInteger(config[key]) && config[key]>=min && config[key]<=max
+  ) && config.work+config.rest>0;
+}
+function buildPlan(c) {
+  if (!valid(c)) return [];
+  const phases=[];
+  const add=(key,seconds,round=0)=>{if(seconds>0) phases.push({key,ms:seconds*1000,round});};
+  add('ready',c.ready); add('warmup',c.warmup);
+  for(let round=1;round<=c.rounds;round++){
+    add('work',c.work,round);
+    // When work is disabled (Lift rest), each round is one full rest timer.
+    if (!c.work || round<c.rounds) add('rest',c.rest,round);
+  }
+  add('cooldown',c.cooldown);
+  return phases;
+}
+function startClock(plan,now) {
+  if(!plan.length) throw new Error('The workout has no phases.');
+  return {plan,index:0,mode:'running',end:now+plan[0].ms,left:plan[0].ms};
+}
+function advance(state,now) {
+  if(state.mode!=='running') return state;
+  let {index,end}=state;
+  // Advance from the scheduled boundary, not the late callback.
+  while(now>=end){
+    index++;
+    if(index>=state.plan.length) return {...state,index,mode:'done',left:0,end};
+    end+=state.plan[index].ms;
+  }
+  return {...state,index,end,left:end-now};
+}
+function pauseClock(state,now){
+  const current=advance(state,now);
+  return current.mode==='running'?{...current,mode:'paused'}:current;
+}
+function resumeClock(state,now){
+  return state.mode==='paused'?{...state,mode:'running',end:now+state.left}:state;
+}
+function skipPhase(state,now) {
+  const current=advance(state,now);
+  if(!['running','paused'].includes(current.mode)) return current;
+  const index=current.index+1, next=current.plan[index];
+  return next?{...current,index,left:next.ms,end:now+next.ms}:{...current,index,left:0,mode:'done'};
+}
+function timeText(ms){
+  const seconds=Math.max(0,Math.ceil(ms/1000));
+  return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const form=$('form'), inputs=Object.keys(limits), key='rep-clock-settings-v1';
+const labels={ready:'Get ready',warmup:'Warm-up',work:'Work',rest:'Rest',cooldown:'Cool-down'};
+const buttons=[...document.querySelectorAll('[data-preset]')];
+let state=null, pulse=null, voice=null, lock=null, requestingLock=false;
+const now=()=>performance.now();
+function saved(){
+  try{return JSON.parse(localStorage.getItem(key))||{};}catch{return {};}
+}
+function readConfig(){
+  return Object.fromEntries(inputs.map(name=>[name,form.elements[name].valueAsNumber]));
+}
+function fill(config){for(const name of inputs) form.elements[name].value=config[name];}
+function keepSettings(){
+  try{
+    const c=readConfig();
+    localStorage.setItem(key,JSON.stringify({config:valid(c)?c:saved().config,sound:$('sound').checked,awake:$('awake').checked,lockscreen:$('lockscreen').checked}));
+  }catch{}
+}
+function announce(message){$('announce').textContent=message;}
+async function setupSound(){
+  if(!$('sound').checked)return;
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)return;
+    voice??=new Audio();
+    if(voice.state==='suspended')await voice.resume();
+  }catch{}
+}
+function cue(phase){
+  // With lock-screen media active the page may keep running in the background, so try the cue anyway.
+  if(!$('sound').checked || voice?.state!=='running' || (document.hidden&&!(lockScreenOn()&&media&&!media.paused)))return;
+  const notes=phase==='done'?[523,659,784]:phase==='rest'?[392,294]:[660,880];
+  try{
+    notes.forEach((freq,i)=>{
+      const pos=voice.currentTime+i*.135, osc=voice.createOscillator(), gain=voice.createGain();
+      osc.frequency.value=freq; gain.gain.setValueAtTime(.001,pos);
+      gain.gain.exponentialRampToValueAtTime(.14,pos+.017);
+      gain.gain.exponentialRampToValueAtTime(.001,pos+.12);
+      osc.connect(gain).connect(voice.destination); osc.start(pos); osc.stop(pos+.13);
+    });
+  }catch{}
+}
+// ---- Lock screen (Media Session) ----
+// Browsers only show web pages on the lock screen as "Now Playing" media.
+// A near-silent looping <audio> element makes the page a media session, and
+// the metadata below is rewritten each second with the phase and time left.
+const hasMediaSession='mediaSession' in navigator && 'MediaMetadata' in window;
+let media=null, mediaKey='', mediaPhaseKey='', artwork=[];
+const lockScreenOn=()=>hasMediaSession&&$('lockscreen').checked;
+function quietLoopUrl(seconds=2,rate=8000){
+  const n=seconds*rate, v=new DataView(new ArrayBuffer(44+n*2));
+  const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  str(36,'data');v.setUint32(40,n*2,true);
+  // +/-1 sample dither: inaudible, but not digital zero, which some browsers ignore.
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,i%2?1:-1,true);
+  return URL.createObjectURL(new Blob([v.buffer],{type:'audio/wav'}));
+}
+function makeArtwork(){
+  try{
+    const c=document.createElement('canvas');c.width=c.height=512;
+    const g=c.getContext('2d');
+    g.fillStyle='#111313';g.fillRect(0,0,512,512);
+    g.strokeStyle='#c8fb79';g.lineWidth=34;g.beginPath();g.arc(256,256,180,-Math.PI/2,Math.PI*1.2);g.stroke();
+    g.fillStyle='#f2f5ee';g.font='800 150px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+    g.fillText('RC',256,262);
+    artwork=[{src:c.toDataURL('image/png'),sizes:'512x512',type:'image/png'}];
+  }catch{artwork=[];}
+}
+// Must run inside a user gesture (button press or lock-screen button) the first time.
+function startMedia(){
+  if(!lockScreenOn())return;
+  if(!media){media=new Audio(quietLoopUrl());media.loop=true;media.setAttribute('playsinline','');}
+  if(media.paused)media.play().catch(()=>{});
+}
+function clearMedia(){
+  if(media&&!media.paused)media.pause();
+  if(!hasMediaSession||!mediaKey)return;
+  mediaKey='';mediaPhaseKey='';
+  try{navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none';}catch{}
+}
+function syncMedia(){
+  if(!lockScreenOn()||!state){clearMedia();return;}
+  const done=state.mode==='done', running=state.mode==='running';
+  const phase=done?null:state.plan[state.index], next=phase?state.plan[state.index+1]:null;
+  const title=done?'Workout complete':(running?'':'Paused · ')+labels[phase.key]+' · '+timeText(state.left);
+  const artist=done?'All phases complete':(phase.round?'Round '+phase.round+' / '+state.rounds+' · ':'')+(next?'Next: '+labels[next.key]:'Final phase');
+  if(running)startMedia();else if(media&&!media.paused)media.pause();
+  const key=title+'|'+artist;
+  if(key===mediaKey)return;
+  mediaKey=key;
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({title,artist,album:'Rep Clock',artwork});
+    navigator.mediaSession.playbackState=running?'playing':'paused';
+    // The lock screen animates its own progress bar from this, so only resend on phase or mode change.
+    const phaseKey=state.index+'|'+state.mode;
+    if(phase&&phaseKey!==mediaPhaseKey&&navigator.mediaSession.setPositionState){
+      mediaPhaseKey=phaseKey;
+      navigator.mediaSession.setPositionState({duration:phase.ms/1000,position:Math.min(phase.ms,phase.ms-state.left)/1000,playbackRate:1});
+    }
+  }catch{}
+}
+function setupMediaHandlers(){
+  if(!hasMediaSession)return;
+  const handlers={
+    play:()=>{if(state?.mode==='paused'||state?.mode==='done')primary();},
+    pause:()=>{if(state?.mode==='running')primary();},
+    nexttrack:()=>{if(state&&state.mode!=='done')setState(skipPhase(state,now()));},
+    stop:()=>{if(state){setState(null);announce('Timer reset');}}
+  };
+  for(const [action,fn] of Object.entries(handlers)){try{navigator.mediaSession.setActionHandler(action,fn);}catch{}}
+}
+
+const wantsLock=()=>!document.hidden && state?.mode==='running' && $('awake').checked;
+async function syncLock(){
+  if(!wantsLock()){
+    if(lock){const previous=lock;lock=null;try{await previous.release();}catch{}}
+    return;
+  }
+  if(!navigator.wakeLock || lock || requestingLock)return;
+  requestingLock=true;
+  try{
+    const request=await navigator.wakeLock.request('screen');
+    if(!wantsLock()){await request.release();return;}
+    lock=request;
+    request.addEventListener('release',()=>{if(lock===request)lock=null;},{once:true});
+  }catch{}finally{requestingLock=false;}
+}
+function render(){
+  const config=readConfig(), idle=!state, done=state?.mode==='done', paused=state?.mode==='paused';
+  const phase=state&&!done?state.plan[state.index]:null, next=phase?state.plan[state.index+1]:null;
+  $('clock').dataset.phase=phase?.key||'idle';
+  $('phase').textContent=idle?'Ready to start':done?'Workout complete':paused?'Paused · '+labels[phase.key]:labels[phase.key];
+  const plan=state?.plan||buildPlan(config), total=plan.reduce((n,p)=>n+p.ms,0);
+  $('time').textContent=timeText(idle?plan[0]?.ms||0:state.left);
+  const count=state?.rounds||config.rounds;
+  $('detail').textContent=idle?(total?'Total: '+timeText(total):'Set a work or rest interval to begin'):
+    done?'All phases complete':(phase.round?'Round '+phase.round+' / '+count+' · ':'')+(next?'Next: '+labels[next.key]:'Final phase');
+  const remaining=phase?state.left+plan.slice(state.index+1).reduce((n,p)=>n+p.ms,0):0;
+  $('progress').value=idle?0:done?1:(total-remaining)/total;
+  $('primary').textContent=idle?'Start':done?'Start again':paused?'Resume':'Pause';
+  $('skip').disabled=idle||done;
+  $('reset').disabled=idle;
+  $('setup-fields').disabled=!idle&&!done;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(inputs.every(n=>presets[b.dataset.preset][n]===config[n]))));
+  syncMedia();
+}
+function changed(){
+  if(state?.mode==='done')state=null;
+  keepSettings(); render();
+}
+function setState(next,{notify=true}={}){
+  const before=state;
+  state=next;render();
+  if(before?.mode!==next?.mode)void syncLock();
+  if(notify&&next&&(before?.index!==next.index||next.mode==='done'&&before?.mode!=='done')){
+    const phase=next.plan[next.index];
+    announce(next.mode==='done'?'Workout complete':labels[phase.key]+(phase.round?', round '+phase.round:''));
+    if(next.mode!=='paused')cue(next.mode==='done'?'done':phase.key);
+  }
+  if(state?.mode==='running'&&!pulse) pulse=setInterval(tick,100);
+  if(state?.mode!=='running'&&pulse){clearInterval(pulse);pulse=null;}
+}
+function tick(){
+  if(state?.mode==='running')setState(advance(state,now()));
+}
+function primary(){
+  const t=now();
+  if(state?.mode==='running'){setState(pauseClock(state,t));if(state.mode==='paused')announce('Paused');return;}
+  if(state?.mode==='paused'){startMedia();void setupSound();setState(resumeClock(state,t));announce('Resumed');return;}
+  if(!form.reportValidity())return;
+  const c=readConfig();
+  if(!valid(c)){announce('Set a work or rest interval.');return;}
+  startMedia();
+  const starting={...startClock(buildPlan(c),t),rounds:c.rounds};
+  const audio=setupSound();
+  setState(starting,{notify:false});
+  announce(labels[starting.plan[0].key]+(starting.plan[0].round?', round 1':''));
+  void audio.then(()=>{if(state?.mode==='running'&&state.index===0&&state.plan===starting.plan)cue(starting.plan[0].key);});
+}
+$('primary').addEventListener('click',primary);
+$('skip').addEventListener('click',()=>setState(skipPhase(state,now())));
+$('reset').addEventListener('click',()=>{setState(null);announce('Timer reset');});
+form.addEventListener('input',e=>{if(e.target.type==='number')changed();});
+form.addEventListener('submit',e=>{e.preventDefault();primary();});
+buttons.forEach(b=>b.addEventListener('click',()=>{fill(presets[b.dataset.preset]);changed();}));
+$('sound').addEventListener('change',()=>{keepSettings();void setupSound();});
+$('awake').addEventListener('change',()=>{keepSettings();void syncLock();});
+$('lockscreen').addEventListener('change',()=>{keepSettings();if(state?.mode==='running')startMedia();syncMedia();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();void syncLock();});
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&
+    !e.target.closest('button,input,textarea,select,a,[contenteditable]')){
+    e.preventDefault();primary();
+  }
+});
+const settings=saved();
+fill(valid(settings.config)?settings.config:presets.hiit);
+$('sound').checked=settings.sound!==false;$('awake').checked=settings.awake!==false;
+$('lockscreen').checked=settings.lockscreen!==false;
+if(!hasMediaSession){$('lockscreen').checked=false;$('lockscreen').disabled=true;}
+makeArtwork();setupMediaHandlers();
+render();
+</script>
+</body></html>
